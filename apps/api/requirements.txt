@@ -1,0 +1,5 @@
+# Everything the backend needs to run (also used by the Dockerfile).
+-r requirements-cloud.txt
+
+# Tests
+pytest>=8
