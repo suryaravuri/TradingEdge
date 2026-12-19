@@ -11,6 +11,7 @@ from app.schemas.zerodha import ZerodhaOrderRequest
 from app.services.zerodha_auth_service import ZerodhaAuthService
 from app.services.zerodha_order_service import ZerodhaOrderService
 from app.services.zerodha_statistics_service import ZerodhaStatisticsService
+from app.services.zerodha_portfolio_service import ZerodhaPortfolioService
 
 router = APIRouter(prefix="/zerodha", tags=["Zerodha (real money)"])
 
@@ -46,6 +47,12 @@ def callback(
     except (ValueError, kite_exceptions.KiteException):
         return RedirectResponse(f"{target}?zerodha=failed")
     return RedirectResponse(f"{target}?zerodha=connected")
+
+
+@router.get("/portfolio")
+def portfolio(user: AppUser = Depends(get_current_user), db: Session = Depends(get_db)):
+    """Read-only holdings and open positions from the authenticated Zerodha account."""
+    return _call(lambda: ZerodhaPortfolioService.snapshot(db, user))
 
 
 @router.get("/status")
