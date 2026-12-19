@@ -1,7 +1,7 @@
 from datetime import datetime
 from typing import Any
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 
 class IndicatorResponse(BaseModel):
@@ -52,4 +52,4 @@ class IndicatorResponse(BaseModel):
     fibonacci_swing_window: int
     fibonacci_evidence_status: str
     technical_confluence: str
-    fibonacci_levels: list[dict[str, Any]] = []
+    fibonacci_levels: list[dict[str, Any]] = Field(default_factory=list)
