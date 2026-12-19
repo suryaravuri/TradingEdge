@@ -2,55 +2,64 @@
 
 ## Target and source repositories
 
-- Target: `suryaravuri/TradingEdge`
-- Primary source: `suryaravuri/stock-market-app-india`
-- Research source: `suryaravuri/market_live_repository`
-- Working branch: `migration/initial-consolidation`
+- Target: \`suryaravuri/TradingEdge\`
+- Primary source: \`suryaravuri/stock-market-app-india\`
+- Research source: \`suryaravuri/market_live_repository\`
+- Active migration branch: \`migration/initial-consolidation\`
 
-The two source repositories have not been modified.
+The source repositories remain unchanged. Migration work is performed on the TradingEdge migration branch and is not yet merged to \`main\`.
 
-## Migrated so far
+## Migrated in the current backend batch
 
-- FastAPI entry points and core configuration/database/security modules.
-- Selected auth, market, indicator, watchlist, and Zerodha services and API routes.
-- Selected stock, candle, user, and watchlist models.
-- Technical indicator implementations (EMA, RSI, MACD, ATR, VWAP).
-- Zerodha Kite adapter, token encryption, broker account repository, and order safety rules.
-- Alembic environment and initial schema revisions.
-- React/Vite project manifests, application entry point, shared contexts, styles, and selected stock/market/watchlist pages and services.
-- Selected independent research modules for indicators, support/resistance zones, structure, forecast scenarios, and forecast evaluation.
+- Core authentication dependency and API login endpoints.
+- Stock master schemas, service, and repository.
+- Watchlist schemas, service, repository, and watchlist-stock routes.
+- Market session/calendar helpers and market selection helpers.
+- Indicator response schema and indicator package exports.
+- Market candle repository and Alpaca historical-data adapter.
+- Zerodha API router, request schema, model, authentication dependency, and statistics/P&L dependencies.
+- FIFO P&L helper.
+- Alembic environment imports for the currently migrated SQLAlchemy models.
+- The 21 migration scripts present in the committed India source repository. Together with the three already present, the TradingEdge branch currently contains 24 revision files.
+- Audit and unit tests for application import, Zerodha metadata, and Zerodha order rules.
 
-## Not yet complete
+## Runtime API scope
 
-- The complete source repositories have not been copied. The primary repository contains substantially more files than the selected migration set.
-- Backend imports and package structure have not yet been validated end-to-end. Some dependent modules and routers are still missing.
-- The full Alembic revision chain has not yet been migrated.
-- The complete React page/component/service/type tree and all required static assets have not yet been migrated.
-- Research module dependencies and data contracts have not yet been reconciled with the FastAPI app.
-- Tenant isolation, multi-broker abstraction, licensed data-provider integrations, subscriptions, and compliance workflows remain architecture work.
-- No automated tests, frontend build, backend startup, or database migration has been run against this combined repository.
+The TradingEdge \`app.main\` currently registers only the migrated API surface:
 
-## Explicit exclusions
+- Authentication.
+- Stocks.
+- Watchlists and watchlist-stock membership.
+- Market bars and market synchronization.
+- Technical indicators.
+- Zerodha routes when \`APP_MARKET=IN\` or \`APP_MARKET=ALL\`.
 
-- Local databases, generated market datasets, CSV evidence archives, reports, media, ZIP archives, IDE metadata, and runtime output.
-- Futures/options workflows for the initial cash-equity release.
-- Research code that assumes US-only symbols/feeds or writes directly into local data folders, unless it is adapted and validated first.
-- Any credentials or secrets.
+Legacy automation, derivatives, backtests, alerts, diagnostics, scanners, and advanced position-monitoring routes are intentionally not registered until their complete dependencies are migrated and tested.
 
-## Known review items
+Market synchronization currently returns \`position_monitoring: null\`. The persistent position-monitoring subsystem remains deferred; it was not copied as a partial dependency tree.
 
-1. The research forecast scenario score is documented by its source project as heuristic and not calibrated. Do not market it as a probability.
-2. Review the RSI edge cases in the research indicator implementation before using it in production.
-3. Structure pivots that require future confirming candles must not be presented as known in real time before those candles close.
-4. The source Zerodha order service includes real-order paths. Keep live order submission disabled while the product is being consolidated and until broker, regulatory, and operational approvals are complete.
-5. The source application is not yet tenant-aware. Add and test tenant-level authorization before serving multiple customers.
-6. Broker API access and market-data redistribution rights are distinct. Obtain appropriate data-provider permissions before displaying market data to customers.
+## Validation status
 
-## Next steps
+- Tests have been added to \`apps/api/tests\`.
+- The GitHub migration commit has not been executed in a local Python environment. Run the test suite and application import check after checking out this branch.
+- No Alembic migration has been run against any database.
+- No live broker API action or live order has been executed.
 
-1. Complete source dependency and import mapping.
-2. Migrate the remaining required API, model, repository, schema, service, UI, and test files in controlled batches.
-3. Reconcile duplicate indicator and structure implementations and add golden-data tests.
-4. Add tenant isolation, provider provenance, broker adapter interfaces, audit trails, and feature flags.
-5. Run backend unit/integration tests, frontend type-check/build, Alembic migration checks, secret scanning, and dependency/security review.
-6. Only then open a pull request for review and decide whether to merge into `main`.
+## Migration-history reconciliation
+
+The committed \`stock-market-app-india\` source currently contains 24 Alembic revision files, all of which are now present in TradingEdge. The earlier local workspace audit also mentioned an additional \`b8d2e6f1a940_user_settings.py\` revision. That file is not present in the committed GitHub source tree used for this batch, so it has not been recreated or added. Reconcile its provenance and parent revision before any future Alembic operation.
+
+## Remaining work
+
+1. Check out this branch locally and validate all imports and tests.
+2. Compare the restored Alembic history with the local original history and resolve the extra local-only revision if it is still authoritative.
+3. Complete live PostgreSQL schema comparison without running DDL.
+4. Migrate and reconcile advanced analysis, scanner, portfolio-monitoring, backtest, and diagnostics dependencies in separate feature batches.
+5. Add explicit tenant isolation and multi-broker abstractions before serving multiple customers.
+6. Complete data-provider licensing, audit, compliance, and operational controls before enabling real-money order execution.
+
+## Safety requirements
+
+- Keep \`LIVE_TRADING_ENABLED=false\`, \`ZERODHA_TRADING_ENABLED=false\`, and \`ZERODHA_DRY_RUN=true\` during migration and validation.
+- Do not run \`alembic upgrade\`, \`alembic stamp\`, or DDL against either existing database without a separate reviewed plan.
+- Never commit \`.env\`, credentials, access tokens, customer data, or private keys.
