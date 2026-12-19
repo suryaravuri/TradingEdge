@@ -51,6 +51,14 @@ class ZerodhaClient:
     def profile(self) -> dict:
         return self.kite.profile()
 
+    def holdings(self) -> list[dict]:
+        """Current delivery holdings for the authenticated account (read-only)."""
+        return self.kite.holdings()
+
+    def positions(self) -> dict:
+        """Current day and net positions for the authenticated account (read-only)."""
+        return self.kite.positions()
+
     def last_price(self, exchange: str, tradingsymbol: str) -> float | None:
         key = f"{exchange}:{tradingsymbol}"
         data = self.kite.ltp([key]).get(key)
