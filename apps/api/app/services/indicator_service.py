@@ -1,5 +1,3 @@
-from zoneinfo import ZoneInfo
-
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -11,6 +9,8 @@ from app.indicators import (
     calculate_rsi,
     calculate_session_vwap,
 )
+from app.indicators.ichimoku import calculate_ichimoku
+from app.indicators.fibonacci import calculate_fibonacci, add_technical_confluence
 from app.models.market_candle import MarketCandle
 from app.models.stock import Stock
 from app.schemas.market import MarketTimeframe
@@ -24,27 +24,10 @@ class IndicatorService:
         symbol: str,
         timeframe: MarketTimeframe,
     ) -> dict:
-
         symbol = symbol.strip().upper()
-
-        # ---------------------------------
-        # 1. Find Stock
-        # ---------------------------------
-
-        stock_stmt = select(Stock).where(
-            Stock.symbol == symbol
-        )
-
-        stock = db.scalar(stock_stmt)
-
+        stock = db.scalar(select(Stock).where(Stock.symbol == symbol))
         if stock is None:
-            raise ValueError(
-                f"Stock '{symbol}' not found"
-            )
-
-        # ---------------------------------
-        # 2. Load latest candles
-        # ---------------------------------
+            raise ValueError(f"Stock '{symbol}' not found")
 
         candle_stmt = (
             select(MarketCandle)
@@ -52,96 +35,28 @@ class IndicatorService:
                 MarketCandle.stock_id == stock.stock_id,
                 MarketCandle.timeframe == timeframe.value,
             )
-            .order_by(
-                MarketCandle.candle_time.desc()
-            )
+            .order_by(MarketCandle.candle_time.desc())
             .limit(250)
         )
-
-        candles = list(
-            db.scalars(candle_stmt).all()
-        )
-
+        candles = list(db.scalars(candle_stmt).all())
         if not candles:
-            raise ValueError(
-                f"No candle data found for "
-                f"{symbol} / {timeframe.value}"
-            )
-
-        # Database query returns newest -> oldest.
-        # Indicator calculations require oldest -> newest.
+            raise ValueError(f"No candle data found for {symbol} / {timeframe.value}")
         candles.reverse()
 
-        # ---------------------------------
-        # 3. Extract candle series
-        # ---------------------------------
+        closes = [float(c.close_price) for c in candles]
+        highs = [float(c.high_price) for c in candles]
+        lows = [float(c.low_price) for c in candles]
+        volumes = [float(c.volume or 0) for c in candles]
 
-        closes = [
-            float(candle.close_price)
-            for candle in candles
-        ]
-
-        highs = [
-            float(candle.high_price)
-            for candle in candles
-        ]
-
-        lows = [
-            float(candle.low_price)
-            for candle in candles
-        ]
-
-        volumes = [
-            float(candle.volume or 0)
-            for candle in candles
-        ]
-
-        # Session VWAP resets on the exchange's local calendar day.
         market_tz = session_for_stock(stock).tz
-        timestamps = [
-            candle.candle_time.astimezone(market_tz)
-            for candle in candles
-        ]
+        timestamps = [c.candle_time.astimezone(market_tz) for c in candles]
 
-        # ---------------------------------
-        # 4. Calculate indicators
-        # ---------------------------------
-
-        ema_9 = calculate_ema(
-            closes,
-            9,
-        )
-
-        ema_20 = calculate_ema(
-            closes,
-            20,
-        )
-
-        ema_50 = calculate_ema(
-            closes,
-            50,
-        )
-
-        rsi_14 = calculate_rsi(
-            closes,
-            14,
-        )
-
-        (
-            macd_line,
-            macd_signal,
-            macd_histogram,
-        ) = calculate_macd(
-            closes
-        )
-
-        atr_14 = calculate_atr(
-            highs=highs,
-            lows=lows,
-            closes=closes,
-            period=14,
-        )
-
+        ema_9 = calculate_ema(closes, 9)
+        ema_20 = calculate_ema(closes, 20)
+        ema_50 = calculate_ema(closes, 50)
+        rsi_14 = calculate_rsi(closes, 14)
+        macd_line, macd_signal, macd_histogram = calculate_macd(closes)
+        atr_14 = calculate_atr(highs=highs, lows=lows, closes=closes, period=14)
         session_vwap = calculate_session_vwap(
             timestamps=timestamps,
             highs=highs,
@@ -150,67 +65,52 @@ class IndicatorService:
             volumes=volumes,
         )
 
-        # ---------------------------------
-        # 5. Latest values
-        # ---------------------------------
+        # Ichimoku uses only current and historical candles. The visible cloud
+        # is displacement-aligned; projected spans are returned separately.
+        ichimoku = calculate_ichimoku(highs, lows, closes)
 
-        latest_candle = candles[-1]
+        # Fibonacci anchors are confirmed pivots with a configurable right-side
+        # confirmation window. Signals remain research-only until backtested.
+        fib_candles = [
+            {
+                "timestamp": candle.candle_time,
+                "open": float(candle.open_price),
+                "high": float(candle.high_price),
+                "low": float(candle.low_price),
+                "close": float(candle.close_price),
+            }
+            for candle in candles
+        ]
+        fibonacci = calculate_fibonacci(fib_candles)
+        confluence = add_technical_confluence(
+            ichimoku["ichimoku_alignment"],
+            fibonacci["fibonacci_setup"],
+        )
 
+        latest = candles[-1]
         return {
             "symbol": symbol,
             "timeframe": timeframe.value,
-            "timestamp": latest_candle.candle_time,
-
-            "close": float(
-                latest_candle.close_price
-            ),
-
-            "ema_9": IndicatorService._round_value(
-                ema_9[-1]
-            ),
-
-            "ema_20": IndicatorService._round_value(
-                ema_20[-1]
-            ),
-
-            "ema_50": IndicatorService._round_value(
-                ema_50[-1]
-            ),
-
-            "rsi_14": IndicatorService._round_value(
-                rsi_14[-1]
-            ),
-
-            "macd": IndicatorService._round_value(
-                macd_line[-1]
-            ),
-
-            "macd_signal": IndicatorService._round_value(
-                macd_signal[-1]
-            ),
-
-            "macd_histogram": IndicatorService._round_value(
-                macd_histogram[-1]
-            ),
-
-            "atr_14": IndicatorService._round_value(
-                atr_14[-1]
-            ),
-
-            "session_vwap": IndicatorService._round_value(
-                session_vwap[-1]
-            ),
-
+            "timestamp": latest.candle_time,
+            "close": float(latest.close_price),
+            "ema_9": IndicatorService._round_value(ema_9[-1]),
+            "ema_20": IndicatorService._round_value(ema_20[-1]),
+            "ema_50": IndicatorService._round_value(ema_50[-1]),
+            "rsi_14": IndicatorService._round_value(rsi_14[-1]),
+            "macd": IndicatorService._round_value(macd_line[-1]),
+            "macd_signal": IndicatorService._round_value(macd_signal[-1]),
+            "macd_histogram": IndicatorService._round_value(macd_histogram[-1]),
+            "atr_14": IndicatorService._round_value(atr_14[-1]),
+            "session_vwap": IndicatorService._round_value(session_vwap[-1]),
             "candle_count": len(candles),
+            **ichimoku,
+            **{key: value for key, value in fibonacci.items() if key != "fibonacci_levels"},
+            "technical_confluence": confluence,
+            "fibonacci_levels": fibonacci["fibonacci_levels"],
         }
 
     @staticmethod
-    def _round_value(
-        value: float | None,
-        digits: int = 4,
-    ) -> float | None:
-
+    def _round_value(value: float | None, digits: int = 4) -> float | None:
         if value is None:
             return None
-
         return round(value, digits)
