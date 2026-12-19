@@ -13,7 +13,6 @@ from app.repositories.market_candle_repository import (
     MarketCandleRepository,
 )
 from app.repositories.stock_repository import StockRepository
-from app.services.position_monitoring_service import PositionMonitoringService
 
 from sqlalchemy import select
 
@@ -34,9 +33,15 @@ class MarketService:
     }
 
     def __init__(self, zerodha_client: "ZerodhaClient | None" = None) -> None:
-        self.alpaca = AlpacaHistoricalDataClient()
+        # Lazily construct Alpaca so India-only sync does not require credentials.
+        self.alpaca: AlpacaHistoricalDataClient | None = None
         # Needed only for NSE/BSE stocks; tied to one user's daily Zerodha login.
         self.zerodha = zerodha_client
+
+    def _alpaca_client(self) -> AlpacaHistoricalDataClient:
+        if self.alpaca is None:
+            self.alpaca = AlpacaHistoricalDataClient()
+        return self.alpaca
 
     def _get_zerodha_bars(
         self,
@@ -131,7 +136,7 @@ class MarketService:
             timeframe
         )
 
-        result = self.alpaca.get_stock_bars(
+        result = self._alpaca_client().get_stock_bars(
             symbol=symbol,
             start=start,
             end=end,
@@ -214,17 +219,12 @@ class MarketService:
             candles,
         )
 
-        # 5. Improvement #15D: after fresh bars are stored, advance only an
-        # already-existing persistent analytical position. The monitor cannot
-        # create a position and cannot submit broker orders.
-        position_monitoring = PositionMonitoringService.monitor_existing(
-            db, symbol, timeframe, trigger="MARKET_SYNC"
-        )
-
+        # Persistent position monitoring is intentionally deferred until its
+        # model/repository/strategy dependency set is migrated into TradingEdge.
         return {
             "symbol": symbol,
             "timeframe": timeframe,
             "fetched": len(bars),
             "persisted": persisted,
-            "position_monitoring": position_monitoring,
+            "position_monitoring": None,
         }
