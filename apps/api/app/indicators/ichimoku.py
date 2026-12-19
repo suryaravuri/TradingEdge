@@ -1,6 +1,7 @@
 """Causal Ichimoku Cloud calculations for TradingEdge market indicators."""
 from __future__ import annotations
 
+import math
 import pandas as pd
 
 
@@ -21,7 +22,7 @@ def calculate_ichimoku(
     if not conversion_period <= base_period <= span_b_period:
         raise ValueError("Ichimoku periods must satisfy conversion <= base <= span B")
     frame = pd.DataFrame({"high": highs, "low": lows, "close": closes}, dtype=float)
-    if not all(pd.Series(frame[c]).map(lambda x: pd.notna(x) and x > 0).all() for c in frame):
+    if not all(pd.Series(frame[c]).map(lambda x: math.isfinite(float(x)) and x > 0).all() for c in frame):
         raise ValueError("Ichimoku OHLC inputs must be finite and positive")
     if ((frame.high < frame.low) | (frame.close < frame.low) | (frame.close > frame.high)).any():
         raise ValueError("Ichimoku OHLC values are inconsistent")
