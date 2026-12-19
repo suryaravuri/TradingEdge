@@ -20,6 +20,7 @@ import TradesPnLPage from "./pages/TradesPnLPage";
 import BacktestsPage from "./pages/BacktestsPage";
 import FuturesPage from "./pages/FuturesPage";
 import SectorHeatmapPage from "./pages/SectorHeatmapPage";
+import PortfolioDashboardPage from "./pages/PortfolioDashboardPage";
 
 function App() {
   return (
@@ -50,6 +51,7 @@ function App() {
             <Route path="/heatmap" element={<SectorHeatmapPage />} />
             <Route path="/backtests" element={<BacktestsPage />} />
             <Route path="/futures" element={<FuturesPage />} />
+            <Route path="/portfolio" element={<PortfolioDashboardPage />} />
 
 
             <Route
